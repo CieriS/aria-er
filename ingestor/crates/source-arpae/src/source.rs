@@ -116,7 +116,8 @@ impl<T: Transport> Source for ArpaeSource<T> {
         let mut measurements = Vec::new();
         let mut unmapped_stations = BTreeSet::new();
         let mut records = 0;
-        // The server may cap a page below `page_size`: the scan ends on the total it reports.
+        // The server may cap a page below `page_size`, so a short page does not end the scan:
+        // the total does, or the first empty page when the server does not report one.
         for page_number in 1u32.. {
             let page_number = page_number.to_string();
             let body = self.get(
@@ -129,7 +130,7 @@ impl<T: Transport> Source for ArpaeSource<T> {
                 ],
             )?;
             let page = parse_measurement_page(&body, &self.mapping)?;
-            debug!(page = %page_number, records = page.records, total = page.total, "fetched page");
+            debug!(page = %page_number, records = page.records, total = ?page.total, "fetched page");
             records += page.records;
             unmapped_stations.extend(page.unmapped_stations);
             measurements.extend(
@@ -138,7 +139,7 @@ impl<T: Transport> Source for ArpaeSource<T> {
                     .filter(|row| window.contains(row.period_start_day))
                     .map(|row| row.measurement),
             );
-            if page.records == 0 || records >= page.total {
+            if page.records == 0 || page.total.is_some_and(|total| records >= total) {
                 break;
             }
         }

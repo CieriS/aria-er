@@ -26,9 +26,10 @@ pub struct MeasurementMapping {
     pub daily_pollutant_ids: HashSet<u32>,
 }
 
+/// `_meta` of the measurement archive, which stopped counting the matches in December 2026.
 #[derive(Deserialize)]
-struct PageMeta {
-    total: usize,
+struct MeasurementMeta {
+    total: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -36,7 +37,7 @@ struct MeasurementResponse {
     #[serde(rename = "_items")]
     items: Vec<MeasurementRecord>,
     #[serde(rename = "_meta")]
-    meta: PageMeta,
+    meta: MeasurementMeta,
 }
 
 #[derive(Deserialize)]
@@ -66,8 +67,8 @@ pub struct MeasurementPage {
     pub rows: Vec<MeasurementRow>,
     /// Records in the page, mapped or not.
     pub records: usize,
-    /// Records matching the query across all its pages.
-    pub total: usize,
+    /// Records matching the query across all its pages, when the server counts them.
+    pub total: Option<usize>,
     /// Archive station ids missing from the mapping; their records are left out.
     pub unmapped_stations: BTreeSet<String>,
 }
@@ -203,12 +204,18 @@ pub fn parse_stations_csv(csv_text: &str) -> Result<Vec<StationSensor>, SourceEr
         .collect()
 }
 
+/// `_meta` of the station registry: the total is required, it proves the page is complete.
+#[derive(Deserialize)]
+struct TypeRegistryMeta {
+    total: usize,
+}
+
 #[derive(Deserialize)]
 struct TypeRegistryPage {
     #[serde(rename = "_items")]
     items: Vec<TypeRegistryStation>,
     #[serde(rename = "_meta")]
-    meta: PageMeta,
+    meta: TypeRegistryMeta,
 }
 
 #[derive(Deserialize)]
