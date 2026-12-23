@@ -89,7 +89,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "aq-cli"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "anyhow",
  "aq-core",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "aq-core"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "chrono",
  "thiserror",
@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "aq-http"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "aq-core",
  "serde",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "aq-sink-parquet"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "aq-core",
  "arrow-array",
@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "aq-source-arpae"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "aq-core",
  "aq-http",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "aq-source-openmeteo"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "aq-core",
  "aq-http",
