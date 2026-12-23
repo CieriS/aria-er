@@ -34,8 +34,10 @@ One record per station, parameter and reference time:
 ```
 
 The service is [Eve](https://docs.python-eve.org/): `where` takes a MongoDB-style filter,
-`sort` a field, `max_results` and `page` paginate, `_meta.total` counts the matches. The
-ingestor asks for the reference times of the window and the parameters it knows, sorted by
+`sort` a field, `max_results` and `page` paginate. `_meta.total` counted the matches until
+2026-12-03; since then the archive leaves it out, and a page past the last one is a 200 with
+no items. The ingestor stops at the total when there is one, at the first empty page
+otherwise. It asks for the reference times of the window and the parameters it knows, sorted by
 `_id`, 2000 records a page (a day of the whole region is about 5900 records). Larger pages
 are accepted but the server often drops the connection halfway through them.
 

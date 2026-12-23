@@ -116,7 +116,9 @@ impl<T: Transport> Source for ArpaeSource<T> {
         let mut measurements = Vec::new();
         let mut unmapped_stations = BTreeSet::new();
         let mut records = 0;
-        // The server may cap a page below `page_size`: the scan ends on the total it reports.
+        let mut previous_first_id = None;
+        // The server may cap a page below `page_size`, so a short page does not end the scan:
+        // the total does, or the first empty page when the server does not report one.
         for page_number in 1u32.. {
             let page_number = page_number.to_string();
             let body = self.get(
@@ -129,7 +131,15 @@ impl<T: Transport> Source for ArpaeSource<T> {
                 ],
             )?;
             let page = parse_measurement_page(&body, &self.mapping)?;
-            debug!(page = %page_number, records = page.records, total = page.total, "fetched page");
+            debug!(page = %page_number, records = page.records, total = ?page.total, "fetched page");
+            // Without a total nothing else would stop a server that ignores `page`.
+            if page.first_id.is_some() && page.first_id == previous_first_id {
+                return Err(SourceError::Format {
+                    context: "measurement archive response".to_owned(),
+                    message: format!("page {page_number} repeats the page before it"),
+                });
+            }
+            previous_first_id = page.first_id;
             records += page.records;
             unmapped_stations.extend(page.unmapped_stations);
             measurements.extend(
@@ -138,11 +148,14 @@ impl<T: Transport> Source for ArpaeSource<T> {
                     .filter(|row| window.contains(row.period_start_day))
                     .map(|row| row.measurement),
             );
-            if page.records == 0 || records >= page.total {
+            if page.records == 0 || page.total.is_some_and(|total| records >= total) {
                 break;
             }
         }
 
+        if records == 0 {
+            warn!(from = %window.from(), to = %window.to(), "the ARPAE archive returned no record");
+        }
         if !unmapped_stations.is_empty() {
             warn!(
                 stations = ?unmapped_stations,

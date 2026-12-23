@@ -59,7 +59,7 @@ fn station_code_accepts_the_three_published_forms() {
 #[test]
 fn measurement_page_maps_ids_and_keeps_published_values() {
     let page = parse_measurement_page(MEASUREMENTS_PAGE_1, &mapping()).unwrap();
-    assert_eq!((page.records, page.total), (40, 54));
+    assert_eq!((page.records, page.total), (40, Some(54)));
     assert_eq!(page.rows.len(), 40);
     assert!(page.unmapped_stations.is_empty());
     assert!(page
@@ -68,7 +68,7 @@ fn measurement_page_maps_ids_and_keeps_published_values() {
         .all(|row| row.measurement.station_id == 7_000_015));
 
     let second = parse_measurement_page(MEASUREMENTS_PAGE_2, &mapping()).unwrap();
-    assert_eq!((second.records, second.total), (14, 54));
+    assert_eq!((second.records, second.total), (14, Some(54)));
 
     // CO keeps its own unit and the unrounded value; the validation stages are verbatim.
     let co = second
@@ -214,10 +214,19 @@ fn malformed_records_fail_loudly() {
     }
 }
 
+/// `_meta` of the archive since December 2026: the server no longer counts the matches.
+fn without_total(page: &str) -> String {
+    let mut json: serde_json::Value = serde_json::from_str(page).unwrap();
+    let meta = json["_meta"].as_object_mut().unwrap();
+    assert!(meta.remove("total").is_some());
+    json.to_string()
+}
+
 /// Serves the fixtures and records the query of each request to the REST service.
 struct FixtureTransport {
     queries: RefCell<Vec<Vec<(String, String)>>>,
     fail_first: RefCell<bool>,
+    reports_total: bool,
 }
 
 impl FixtureTransport {
@@ -225,6 +234,14 @@ impl FixtureTransport {
         Self {
             queries: RefCell::new(Vec::new()),
             fail_first: RefCell::new(fail_first),
+            reports_total: true,
+        }
+    }
+
+    fn without_total() -> Self {
+        Self {
+            reports_total: false,
+            ..Self::new(false)
         }
     }
 
@@ -250,12 +267,20 @@ impl Transport for FixtureTransport {
                 }
                 self.record(query);
                 let page = query.iter().find(|(name, _)| *name == "page").unwrap().1;
-                Ok(match page {
+                let body = match page {
                     "1" => MEASUREMENTS_PAGE_1,
                     "2" => MEASUREMENTS_PAGE_2,
+                    // Past the last page the server answers 200 with no items.
+                    "3" if !self.reports_total => {
+                        return Ok(r#"{"_items": [], "_meta": {"page": 3}}"#.to_owned())
+                    }
                     other => panic!("unexpected page {other}"),
-                }
-                .to_owned())
+                };
+                Ok(if self.reports_total {
+                    body.to_owned()
+                } else {
+                    without_total(body)
+                })
             }
             "http://apps.test/qa_stazioni" => {
                 self.record(query);
@@ -322,6 +347,75 @@ fn source_pages_until_the_reported_total_and_retries() {
 
     let stations = source.stations().fetch(window).unwrap();
     assert_eq!(stations.len(), 14);
+}
+
+#[test]
+fn source_pages_until_an_empty_page_when_the_total_is_missing() {
+    let window = DateWindow::new(day(9, 16), day(9, 16)).unwrap();
+    let expected = source(FixtureTransport::new(false)).fetch(window).unwrap();
+
+    let source = source(FixtureTransport::without_total());
+    let measurements = source.fetch(window).map_err(|e| e.to_string());
+
+    // The second page is shorter than `page_size`, but a short page may also be one the
+    // server capped: only the empty third page ends the scan.
+    assert_eq!(measurements, Ok(expected));
+    assert_eq!(source.transport().queries.borrow().len(), 3);
+}
+
+/// Answers every request with the first page, whatever page is asked for.
+struct RepeatingTransport(RefCell<u32>);
+
+impl Transport for RepeatingTransport {
+    fn get(&self, _url: &str, _query: &[(&str, &str)]) -> Result<String, TransportError> {
+        *self.0.borrow_mut() += 1;
+        assert!(*self.0.borrow() < 10, "the scan does not end");
+        Ok(without_total(MEASUREMENTS_PAGE_1))
+    }
+}
+
+#[test]
+fn source_fails_when_the_server_repeats_a_page() {
+    let source = ArpaeSource::new(RepeatingTransport(RefCell::new(0)), config(), http()).unwrap();
+    let error = source
+        .fetch(DateWindow::new(day(9, 16), day(9, 16)).unwrap())
+        .unwrap_err();
+    assert!(error.to_string().contains("page 2 repeats"), "{error}");
+    assert_eq!(*source.transport().0.borrow(), 2);
+}
+
+/// The archive has no record for the window: 200 with no items on the first page.
+struct EmptyTransport;
+
+impl Transport for EmptyTransport {
+    fn get(&self, _url: &str, _query: &[(&str, &str)]) -> Result<String, TransportError> {
+        Ok(r#"{"_items": [], "_meta": {"page": 1}}"#.to_owned())
+    }
+}
+
+#[test]
+fn a_window_without_records_is_not_an_error() {
+    let source = ArpaeSource::new(EmptyTransport, config(), http()).unwrap();
+    let window = DateWindow::new(day(9, 16), day(9, 16)).unwrap();
+    assert!(source.fetch(window).unwrap().is_empty());
+}
+
+#[test]
+fn a_page_with_an_unreadable_total_or_no_meta_fails_loudly() {
+    let valid = page_with("1103", "32", "2026-09-16T00:00:00+01:00", "5.0");
+    for json in [
+        valid.replace(r#""total": 1"#, r#""total": "many""#),
+        valid.replace("_meta", "_other"),
+    ] {
+        assert_ne!(json, valid);
+        assert!(
+            matches!(
+                parse_measurement_page(&json, &mapping()),
+                Err(SourceError::Format { .. })
+            ),
+            "{json}"
+        );
+    }
 }
 
 #[test]

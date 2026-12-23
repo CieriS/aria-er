@@ -26,9 +26,10 @@ pub struct MeasurementMapping {
     pub daily_pollutant_ids: HashSet<u32>,
 }
 
+/// `_meta` of the measurement archive, which stopped counting the matches in December 2026.
 #[derive(Deserialize)]
-struct PageMeta {
-    total: usize,
+struct MeasurementMeta {
+    total: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -36,7 +37,7 @@ struct MeasurementResponse {
     #[serde(rename = "_items")]
     items: Vec<MeasurementRecord>,
     #[serde(rename = "_meta")]
-    meta: PageMeta,
+    meta: MeasurementMeta,
 }
 
 #[derive(Deserialize)]
@@ -66,8 +67,10 @@ pub struct MeasurementPage {
     pub rows: Vec<MeasurementRow>,
     /// Records in the page, mapped or not.
     pub records: usize,
-    /// Records matching the query across all its pages.
-    pub total: usize,
+    /// Archive id of the first record, which tells one page from another.
+    pub first_id: Option<String>,
+    /// Records matching the query across all its pages, when the server counts them.
+    pub total: Option<usize>,
     /// Archive station ids missing from the mapping; their records are left out.
     pub unmapped_stations: BTreeSet<String>,
 }
@@ -86,6 +89,7 @@ pub fn parse_measurement_page(
         serde_json::from_str(json).map_err(|e| format_error(CONTEXT, e.to_string()))?;
 
     let records = response.items.len();
+    let first_id = response.items.first().map(|record| record.id.clone());
     let mut rows = Vec::with_capacity(records);
     let mut unmapped_stations = BTreeSet::new();
     for record in response.items {
@@ -99,6 +103,7 @@ pub fn parse_measurement_page(
     Ok(MeasurementPage {
         rows,
         records,
+        first_id,
         total: response.meta.total,
         unmapped_stations,
     })
@@ -203,12 +208,18 @@ pub fn parse_stations_csv(csv_text: &str) -> Result<Vec<StationSensor>, SourceEr
         .collect()
 }
 
+/// `_meta` of the station registry: the total is required, it proves the page is complete.
+#[derive(Deserialize)]
+struct TypeRegistryMeta {
+    total: usize,
+}
+
 #[derive(Deserialize)]
 struct TypeRegistryPage {
     #[serde(rename = "_items")]
     items: Vec<TypeRegistryStation>,
     #[serde(rename = "_meta")]
-    meta: PageMeta,
+    meta: TypeRegistryMeta,
 }
 
 #[derive(Deserialize)]
