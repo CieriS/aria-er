@@ -384,6 +384,22 @@ fn source_fails_when_the_server_repeats_a_page() {
     assert_eq!(*source.transport().0.borrow(), 2);
 }
 
+/// The archive has no record for the window: 200 with no items on the first page.
+struct EmptyTransport;
+
+impl Transport for EmptyTransport {
+    fn get(&self, _url: &str, _query: &[(&str, &str)]) -> Result<String, TransportError> {
+        Ok(r#"{"_items": [], "_meta": {"page": 1}}"#.to_owned())
+    }
+}
+
+#[test]
+fn a_window_without_records_is_not_an_error() {
+    let source = ArpaeSource::new(EmptyTransport, config(), http()).unwrap();
+    let window = DateWindow::new(day(9, 16), day(9, 16)).unwrap();
+    assert!(source.fetch(window).unwrap().is_empty());
+}
+
 #[test]
 fn a_page_with_an_unreadable_total_or_no_meta_fails_loudly() {
     let valid = page_with("1103", "32", "2026-09-16T00:00:00+01:00", "5.0");

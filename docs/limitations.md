@@ -18,7 +18,8 @@ What does not work, is approximate, or is still manual.
   REST archive no longer counts the matches, so the ingestor stops at the first empty page and
   cannot tell a server fault from the last page. A window with no record at all is logged as a
   warning; one cut in the middle is not. The rolling window reads the same days again at the
-  next runs, but a hole in an older month is not looked for.
+  next runs, but a hole in the middle of an older month is not looked for: gap filling checks
+  only its first and last day.
 - **Revisions of values already in the archive have not been observed yet.** When the archive
   caught up it added new records and left the ones of 9 October as they were, still marked
   "not validated" next to validated later hours. The rolling window re-reads them at every
