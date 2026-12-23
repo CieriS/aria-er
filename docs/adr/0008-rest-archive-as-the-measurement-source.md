@@ -61,7 +61,7 @@ following day.
   reached, so a page size capped by the server cannot truncate the result. Since December
   2026 the archive no longer reports it: the scan then ends at the first empty page, at the
   cost of one more request. A page shorter than requested is not taken as the last one, for
-  the same reason.
+  the same reason, and a page that repeats the one before it is an error.
 - **Values are stored unrounded.** Rounding belongs to whoever compares with a limit:
   `mart_exceedances_yearly` now rounds to a whole number first, which is what makes the PM10
   exceedance days of 2026 equal to the ARPAE bulletin for all 64 stations it lists

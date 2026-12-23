@@ -363,6 +363,27 @@ fn source_pages_until_an_empty_page_when_the_total_is_missing() {
     assert_eq!(source.transport().queries.borrow().len(), 3);
 }
 
+/// Answers every request with the first page, whatever page is asked for.
+struct RepeatingTransport(RefCell<u32>);
+
+impl Transport for RepeatingTransport {
+    fn get(&self, _url: &str, _query: &[(&str, &str)]) -> Result<String, TransportError> {
+        *self.0.borrow_mut() += 1;
+        assert!(*self.0.borrow() < 10, "the scan does not end");
+        Ok(without_total(MEASUREMENTS_PAGE_1))
+    }
+}
+
+#[test]
+fn source_fails_when_the_server_repeats_a_page() {
+    let source = ArpaeSource::new(RepeatingTransport(RefCell::new(0)), config(), http()).unwrap();
+    let error = source
+        .fetch(DateWindow::new(day(9, 16), day(9, 16)).unwrap())
+        .unwrap_err();
+    assert!(error.to_string().contains("page 2 repeats"), "{error}");
+    assert_eq!(*source.transport().0.borrow(), 2);
+}
+
 #[test]
 fn a_page_with_an_unreadable_total_or_no_meta_fails_loudly() {
     let valid = page_with("1103", "32", "2026-09-16T00:00:00+01:00", "5.0");

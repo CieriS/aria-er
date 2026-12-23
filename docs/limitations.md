@@ -14,6 +14,11 @@ What does not work, is approximate, or is still manual.
   a day, so the dashboard is at most a day behind the archive. During a pause the daily schedule ingests nothing new and the
   freshness checks go into warning after 48 hours: that is what they are for, but nothing
   else alerts.
+- **A page wrongly returned empty looks like the end of the data.** Since December 2026 the
+  REST archive no longer counts the matches, so the ingestor stops at the first empty page and
+  cannot tell a server fault from the last page. A window with no record at all is logged as a
+  warning; one cut in the middle is not. The rolling window reads the same days again at the
+  next runs, but a hole in an older month is not looked for.
 - **Revisions of values already in the archive have not been observed yet.** When the archive
   caught up it added new records and left the ones of 9 October as they were, still marked
   "not validated" next to validated later hours. The rolling window re-reads them at every

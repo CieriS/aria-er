@@ -116,6 +116,7 @@ impl<T: Transport> Source for ArpaeSource<T> {
         let mut measurements = Vec::new();
         let mut unmapped_stations = BTreeSet::new();
         let mut records = 0;
+        let mut previous_first_id = None;
         // The server may cap a page below `page_size`, so a short page does not end the scan:
         // the total does, or the first empty page when the server does not report one.
         for page_number in 1u32.. {
@@ -131,6 +132,14 @@ impl<T: Transport> Source for ArpaeSource<T> {
             )?;
             let page = parse_measurement_page(&body, &self.mapping)?;
             debug!(page = %page_number, records = page.records, total = ?page.total, "fetched page");
+            // Without a total nothing else would stop a server that ignores `page`.
+            if page.first_id.is_some() && page.first_id == previous_first_id {
+                return Err(SourceError::Format {
+                    context: "measurement archive response".to_owned(),
+                    message: format!("page {page_number} repeats the page before it"),
+                });
+            }
+            previous_first_id = page.first_id;
             records += page.records;
             unmapped_stations.extend(page.unmapped_stations);
             measurements.extend(
@@ -144,6 +153,9 @@ impl<T: Transport> Source for ArpaeSource<T> {
             }
         }
 
+        if records == 0 {
+            warn!(from = %window.from(), to = %window.to(), "the ARPAE archive returned no record");
+        }
         if !unmapped_stations.is_empty() {
             warn!(
                 stations = ?unmapped_stations,

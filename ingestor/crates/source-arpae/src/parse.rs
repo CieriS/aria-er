@@ -67,6 +67,8 @@ pub struct MeasurementPage {
     pub rows: Vec<MeasurementRow>,
     /// Records in the page, mapped or not.
     pub records: usize,
+    /// Archive id of the first record, which tells one page from another.
+    pub first_id: Option<String>,
     /// Records matching the query across all its pages, when the server counts them.
     pub total: Option<usize>,
     /// Archive station ids missing from the mapping; their records are left out.
@@ -87,6 +89,7 @@ pub fn parse_measurement_page(
         serde_json::from_str(json).map_err(|e| format_error(CONTEXT, e.to_string()))?;
 
     let records = response.items.len();
+    let first_id = response.items.first().map(|record| record.id.clone());
     let mut rows = Vec::with_capacity(records);
     let mut unmapped_stations = BTreeSet::new();
     for record in response.items {
@@ -100,6 +103,7 @@ pub fn parse_measurement_page(
     Ok(MeasurementPage {
         rows,
         records,
+        first_id,
         total: response.meta.total,
         unmapped_stations,
     })
